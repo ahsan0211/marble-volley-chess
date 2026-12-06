@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131819">
+  <title>Browser Arcade</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #131819; color: #f5f4ee; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 36px 22px; }
+    main { width: min(920px, 100%); }
+    h1 { margin: 0 0 30px; font: 600 clamp(2.6rem, 9vw, 5.4rem)/.99 system-ui; letter-spacing: -.07em; }
+    ul { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 0; margin: 0; }
+    a { height: 100%; display: grid; align-content: space-between; min-height: 200px; padding: 23px; border-radius: 14px; color: #121919; text-decoration: none; background: var(--card); }
+    a:hover, a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    h2 { font-size: 1.45rem; line-height: 1.05; letter-spacing: -.035em; margin: 0 0 10px; }
+    p { line-height: 1.45; margin: 0; }
+    .play { margin-top: 20px; font-weight: 750; }
+    @media (max-width: 650px) { ul { grid-template-columns: 1fr; } a { min-height: 120px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Browser Arcade</h1>
+    <ul>
+      <li><a href="./marble-race/" style="--card:#e4daff"><div><h2>Marble Rumble</h2><p>Four 3D challenges. Race with bots or play online with friends.</p></div><span class="play">Play Marble Rumble ↗</span></a></li>
+      <li><a href="./sky-volley/" style="--card:#c7f0b7"><div><h2>Sky Volley</h2><p>Fast 2-vs-2 volleyball. Play with AI, share a keyboard or invite a friend online.</p></div><span class="play">Play Sky Volley ↗</span></a></li>
+      <li><a href="./knightcap-chess/" style="--card:#ffdbb3"><div><h2>Knightcap Chess</h2><p>Play animated 3D chess against a bot or a friend on the same device.</p></div><span class="play">Play Knightcap Chess ↗</span></a></li>
+    </ul>
+  </main>
+</body>
+</html>

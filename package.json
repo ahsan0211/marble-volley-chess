@@ -1,0 +1,10 @@
+{
+  "name": "marble-volley-chess",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix marble-race run build -- --outDir ../docs/marble-race --emptyOutDir && npm --prefix knightcap-chess run build",
+    "test": "npm --prefix marble-race test && npm --prefix knightcap-chess test && node --test sky-volley-tests/*.test.mjs"
+  },
+  "engines": { "node": ">=22.12.0" }
+}

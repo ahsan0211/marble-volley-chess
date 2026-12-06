@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createMatch,step,landing} from '../docs/sky-volley/physics.js';
+const run=(s,n,inputs={})=>{for(let i=0;i<n;i++)step(s,1/120,inputs);return s;};
+test('serve begins a rally with a finite ballistic trajectory',()=>{const s=run(createMatch(),230);assert.equal(s.phase,'rally');assert.ok(s.ball.vz<0);assert.ok(Number.isFinite(landing(s.ball).t));});
+test('WASD and second-player arrows map to expected world directions',()=>{let s=createMatch('local');const x=s.players[0].x,z=s.players[0].z;run(s,40,{0:{x:-1,z:-1},2:{x:1,z:1}});assert.ok(s.players[0].x<x);assert.ok(s.players[0].z<z);assert.ok(s.players[2].x>2);assert.ok(s.players[2].z>-5);});
+test('online human seats are 0 and 2 first, then 1 and 3; AI ignores vacant-seat input',()=>{
+ const two=createMatch('online',123);two.humanSlots=[0,2];
+ const left=structuredClone(two),right=structuredClone(two);
+ step(left,1/120,{1:{x:-1}});step(right,1/120,{1:{x:1}});
+ assert.deepEqual(left.players[1],right.players[1]);
+ const four=createMatch('online',123);four.humanSlots=[0,2,1,3];
+ run(four,40,{0:{x:1},1:{x:1},2:{x:1},3:{x:1}});
+ four.players.forEach((player,index)=>assert.ok(player.x>(index%2?-2:2)));
+});
+test('players cannot cross the net or court bounds',()=>{const s=run(createMatch('local'),1000,{0:{x:1,z:-1},2:{x:-1,z:1}});assert.ok(s.players[0].x<=6.55);assert.ok(s.players[0].z>=.75);assert.ok(s.players[2].x>=-6.55);assert.ok(s.players[2].z<=-.75);});
+test('jump rises and returns to the court',()=>{const s=createMatch();step(s,1/60,{0:{jump:true}});assert.ok(s.players[0].y>0);run(s,120);assert.equal(s.players[0].y,0);});
+test('ball landing awards exactly one point to opposite side',()=>{const s=createMatch();s.phase='rally';s.ball={x:6,y:.34,z:9,vx:0,vy:-4,vz:0};s.last=2;step(s,1/60);assert.deepEqual(s.score,[0,1]);run(s,30);assert.deepEqual(s.score,[0,1]);});
+test('out-of-bounds ball penalises last touching team',()=>{const s=createMatch();s.phase='rally';s.last=2;s.ball={x:8,y:.34,z:9,vx:0,vy:-4,vz:0};step(s,1/60);assert.deepEqual(s.score,[1,0]);});
+test('first to seven wins; 6–6 makes the next point decisive',()=>{for(const [a,b,over] of [[5,5,false],[5,6,true],[6,6,true]]){const s=createMatch();s.phase='rally';s.score=[a,b];s.last=2;s.ball={x:6,y:.34,z:9,vx:0,vy:-4,vz:0};step(s,1/60);assert.equal(s.phase==='over',over);}});
+test('net rejects a ball below the tape',()=>{const s=createMatch();s.phase='rally';s.last=0;s.ball={x:0,y:1.5,z:.03,vx:0,vy:0,vz:-5};step(s,1/60);assert.ok(s.ball.vz>0);assert.ok(s.ball.z>0);});
+test('AI returns a reachable ball and gives it enough net clearance',()=>{const s=createMatch();s.phase='rally';s.last=0;s.players[2].x=1;s.players[2].z=-5;s.ball={x:1,y:2,z:-5,vx:0,vy:-3,vz:-1};step(s,1/120);assert.equal(s.last,2);assert.ok(s.ball.vz>0);assert.ok(s.ball.vy>0);});
+test('a three-minute simulation remains finite and reaches a winner',()=>{const s=run(createMatch('local'),120*180);assert.equal(s.phase,'over');assert.ok(s.score.some(n=>n>=7));for(const p of s.players)assert.ok([p.x,p.y,p.z].every(Number.isFinite));assert.ok([s.ball.x,s.ball.y,s.ball.z].every(Number.isFinite));});

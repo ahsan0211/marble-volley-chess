@@ -1,0 +1,309 @@
+<title>Knightcap Chess</title>
+<style>
+/* Layout: a full-screen WebGL card room lit by one swinging lamp. Glass HUD floats over it:
+   brand and set switcher on top, player plaques on the left, scorecard rail on the right; on phones the plaques
+   sit in a row up top and the rail becomes a bottom sheet. Single deliberate dark world, re-tinted per board set. */
+:root{
+  --bg:#0b120f; --accent:#dcaa48; --accent-ink:#1b120c;
+  --glass:rgba(10,18,15,.6); --line:rgba(255,236,200,.14);
+  --cream:#f4ecd8; --muted:#a9b8b0; --danger:#ec5a43; --good:#8fd694;
+  --f-display:"Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --f-piece:"Noto Sans Symbols 2", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", serif;
+  color-scheme:dark;
+}
+:root[data-board="marble"]{--bg:#0e1014; --accent:#d8b871; --glass:rgba(14,16,20,.62); --muted:#b3b8c4}
+:root[data-board="neon"]{--bg:#07040f; --accent:#5ef2ff; --accent-ink:#06121a; --glass:rgba(16,8,34,.6); --line:rgba(94,242,255,.22); --muted:#a99cd0}
+html,body{height:100%; overflow:hidden}
+[hidden]{display:none !important}
+body{margin:0; background:var(--bg); color:var(--cream); font-family:var(--f-display); font-size:15px; transition:background .6s}
+button{font:inherit; color:inherit}
+:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+
+#gl{position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; outline:none}
+.vignette{position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse 75% 70% at 42% 48%, transparent 50%, rgba(0,0,0,.6))}
+.hud{position:fixed; inset:0; pointer-events:none}
+.hud .pe, .hud button, .hud input, .hud form{pointer-events:auto}
+
+.top{position:absolute; top:0; left:0; right:0; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding-top:max(14px, env(safe-area-inset-top, 0px)); padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px))}
+.brand{display:flex; align-items:center; gap:10px; text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.brand .logo{font-family:var(--f-piece); font-size:30px; color:var(--accent); display:inline-block; animation:nod 4s ease-in-out infinite; transform-origin:50% 90%}
+.brand h1{margin:0; font-weight:800; font-size:clamp(20px, 3vw, 27px); letter-spacing:-.02em; line-height:1; white-space:nowrap}
+.brand h1 em{font-style:normal; color:var(--accent)}
+.tools{display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end}
+.chip{display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+  border-radius:999px; padding:7px 12px; cursor:pointer; font-size:13px; font-weight:600; white-space:nowrap}
+.chip:hover{border-color:var(--accent)}
+.chip svg{width:16px; height:16px; flex:none}
+#soundBtn[aria-pressed="false"] .wv{display:none}
+#soundBtn[aria-pressed="false"], #battleBtn[aria-pressed="false"], #aliveBtn[aria-pressed="false"]{opacity:.55}
+.sets{display:flex; gap:4px; padding:4px; border-radius:999px; border:1px solid var(--line); background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px)}
+.sets button{width:28px; height:28px; border-radius:50%; border:2px solid transparent; cursor:pointer; padding:0; transition:transform .15s}
+.sets button:hover{transform:scale(1.12)}
+.sets button[aria-pressed="true"]{border-color:var(--cream)}
+.sw-classic{background:conic-gradient(#e6cb98 0 25%, #8a5430 0 50%, #e6cb98 0 75%, #8a5430 0)}
+.sw-marble{background:conic-gradient(#ece7de 0 25%, #24433a 0 50%, #ece7de 0 75%, #24433a 0)}
+.sw-neon{background:conic-gradient(#5ef2ff 0 25%, #22164a 0 50%, #ff4fd8 0 75%, #22164a 0)}
+
+/* player plaques */
+.players{position:absolute; left:max(16px, env(safe-area-inset-left, 0px)); top:74px; bottom:max(16px, env(safe-area-inset-bottom, 0px)); width:290px;
+  display:flex; flex-direction:column; justify-content:space-between; pointer-events:none}
+.player{display:flex; align-items:center; gap:12px; padding:9px 11px; border-radius:14px; background:var(--glass); border:1px solid var(--line);
+  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); transition:box-shadow .3s, border-color .3s; pointer-events:auto}
+.player.active{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), 0 0 28px color-mix(in srgb, var(--accent) 35%, transparent)}
+.avatar{width:38px; height:38px; flex:none; border-radius:10px; display:grid; place-items:center; font-family:var(--f-piece); font-size:28px; line-height:1}
+.avatar.w{background:linear-gradient(160deg,#fff8e8,#d8bf8e); color:#3a2715}
+.avatar.b{background:linear-gradient(160deg,#4b3b2f,#140d09); color:#e9d6b2}
+.pinfo{flex:1; min-width:0}
+.pname{font-weight:600; font-size:15px; display:flex; align-items:center; gap:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pname small{font-weight:400; color:var(--muted); font-size:12.5px; overflow:hidden; text-overflow:ellipsis}
+.dots{display:inline-flex; gap:3px}
+.dots i{width:5px; height:5px; border-radius:50%; background:var(--accent); animation:blink 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s} .dots i:nth-child(3){animation-delay:.3s}
+.tray{min-height:20px; font-family:var(--f-piece); font-size:17px; line-height:20px; display:flex; flex-wrap:wrap; align-items:center; letter-spacing:-3px; color:var(--muted)}
+.tray span{display:inline-block; animation:dropin .45s cubic-bezier(.3,1.6,.5,1) both}
+.tray .adv{font-family:var(--f-mono); font-size:12px; letter-spacing:0; margin-left:8px; color:var(--good)}
+.clock{font-family:var(--f-mono); font-variant-numeric:tabular-nums; font-weight:600; font-size:19px; padding:4px 9px; border-radius:8px; background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.08); color:var(--muted); min-width:62px; text-align:center}
+.player.active .clock{color:var(--accent-ink); background:var(--cream)}
+.clock.low{color:#fff !important; background:var(--danger) !important; animation:pulse 1s infinite}
+
+/* rail */
+.rail{position:absolute; right:max(16px, env(safe-area-inset-right, 0px)); top:74px; bottom:max(16px, env(safe-area-inset-bottom, 0px)); width:320px;
+  display:flex; flex-direction:column; gap:12px; overflow-y:auto; scrollbar-width:thin; pointer-events:auto}
+.card{background:var(--glass); border:1px solid var(--line); border-radius:16px; padding:14px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px)}
+.status{display:flex; align-items:center; justify-content:space-between; gap:10px}
+.status strong{font-size:18px; font-weight:800; letter-spacing:-.01em}
+.status .mode{font-size:12.5px; color:var(--muted); text-align:right}
+.controls{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px}
+.btn{border:1px solid var(--line); background:rgba(255,255,255,.05); border-radius:11px; padding:9px 6px; cursor:pointer; font-weight:600; font-size:13px;
+  display:flex; flex-direction:column; align-items:center; gap:3px; transition:transform .12s, background .2s, border-color .2s}
+.btn svg{width:18px; height:18px}
+.btn:hover:not(:disabled){border-color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent)}
+.btn:active:not(:disabled){transform:translateY(1px) scale(.97)}
+.btn:disabled{opacity:.36; cursor:default}
+.btn.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
+.btn.primary:hover:not(:disabled){background:var(--accent); filter:brightness(1.1)}
+.coach{display:flex; gap:12px; align-items:flex-start}
+.coach-face{width:46px; height:46px; flex:none; border-radius:50%; background:radial-gradient(circle at 35% 30%, #fff3c4, var(--accent) 55%, color-mix(in srgb, var(--accent) 60%, #000));
+  display:grid; place-items:center; font-family:var(--f-piece); font-size:30px; color:var(--accent-ink); box-shadow:0 3px 12px rgba(0,0,0,.4)}
+.coach-face.talk{animation:talk .5s ease-in-out 2}
+.coach-txt{min-width:0}
+.who{font-size:11.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--accent); font-weight:600}
+.coach-txt p{margin:3px 0 0; line-height:1.4; font-size:15px; text-wrap:pretty}
+.coach-txt p.swap{animation:fadeup .35s ease-out}
+.moves-head{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px}
+.moves-head h2{margin:0; font-size:11.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--accent); font-weight:600}
+.moves-head span{font-family:var(--f-mono); font-size:12px; color:var(--muted)}
+.moves{max-height:200px; overflow-y:auto; font-family:var(--f-mono); font-size:13.5px; font-variant-numeric:tabular-nums; display:grid; grid-template-columns:34px 1fr 1fr; row-gap:2px; scrollbar-width:thin}
+.moves .n{color:var(--muted); padding:3px 0}
+.moves .m{padding:3px 6px; border-radius:5px}
+.moves .m.cur{background:var(--accent); color:var(--accent-ink); font-weight:600}
+.moves .empty{grid-column:1/-1; color:var(--muted); font-family:var(--f-display); font-size:14px; padding:4px 0}
+.typer{display:flex; gap:6px; margin-top:10px}
+.typer input{flex:1; min-width:0; font:inherit; font-family:var(--f-mono); font-size:14px; padding:8px 10px; border-radius:9px; border:1px solid var(--line); background:rgba(0,0,0,.35); color:var(--cream)}
+.typer input::placeholder{color:var(--muted)}
+.typer button{flex-direction:row; padding:8px 12px}
+.joinmsg{margin:6px 0 0; font-size:13px; color:var(--danger)}
+.sub.small{font-size:12.5px; margin:6px 0 0}
+.seg input:disabled + label{opacity:.4; cursor:not-allowed}
+.tips{margin:0; font-size:12.5px; color:var(--muted); line-height:1.6}
+.tips b{color:var(--cream); font-weight:600}
+#movesToggle{display:none}
+
+@media (max-width:480px){ .brand h1{display:none} }
+@media (max-width:759px), (max-width:1000px) and (max-height:520px){
+  #players .bubble{top:calc(100% + 6px); bottom:auto; left:8px}
+  .top{gap:6px} .brand{gap:6px} .brand .logo{font-size:22px} .brand h1{font-size:18px} .tools{flex-wrap:nowrap; gap:5px} .chip span{display:none} .chip{padding:6px 8px}
+  .sets{gap:2px; padding:3px} .sets button{width:22px; height:22px}
+  .players{top:60px; bottom:auto; left:max(10px, env(safe-area-inset-left, 0px)); right:max(10px, env(safe-area-inset-right, 0px)); width:auto; flex-direction:row; gap:8px}
+  .player{flex:1; min-width:0; gap:8px; padding:7px 8px}
+  .avatar{width:28px; height:28px; font-size:20px; border-radius:8px}
+  .pname{font-size:13.5px} .pname small{display:none} .tray{font-size:14px; min-height:16px; line-height:16px}
+  .clock{font-size:15px; min-width:48px; padding:3px 6px}
+  .rail{top:auto; left:0; right:0; bottom:0; width:auto; max-height:56vh; gap:8px; border-radius:20px 20px 0 0;
+    background:var(--glass); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border-top:1px solid var(--line);
+    padding-top:10px; padding-bottom:max(10px, env(safe-area-inset-bottom, 0px)); padding-left:max(12px, env(safe-area-inset-left, 0px)); padding-right:max(12px, env(safe-area-inset-right, 0px))}
+  .rail .card{background:transparent; border:0; padding:0; backdrop-filter:none; -webkit-backdrop-filter:none}
+  .controls{margin-top:8px; grid-template-columns:repeat(5,1fr); gap:6px}
+  .btn{font-size:12px; padding:7px 4px}
+  #movesToggle{display:flex}
+  .coach-face{width:34px; height:34px; font-size:22px} .coach-txt p{font-size:14px} .who{display:none}
+  .rail .movescard, .rail .tips{display:none}
+  .rail.show-moves .movescard{display:block}
+  .moves{max-height:110px}
+}
+@media (max-height:520px){.sheet{max-height:calc(100dvh - 12px); padding:14px}.top{padding-top:6px}}
+@media (min-width:760px) and (max-width:1000px) and (max-height:520px){
+  .players{top:52px; bottom:8px; left:8px; right:auto; width:164px; flex-direction:column; justify-content:space-between}
+  .player{flex:none; width:100%; box-sizing:border-box}
+  .rail{top:52px; bottom:8px; left:auto; right:8px; width:236px; max-height:none; box-sizing:border-box; border-radius:14px;
+    border:1px solid var(--line); padding:9px; overflow-y:auto}
+  .rail .coach{display:none}
+}
+
+/* overlays */
+.veil{position:fixed; inset:0; z-index:40; display:grid; place-items:center; background:rgba(3,6,5,.55); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); animation:fade .2s}
+.sheet{width:min(440px, 100%); background:linear-gradient(170deg, color-mix(in srgb, var(--bg) 70%, #2a3a34), var(--bg)); border:1px solid var(--line); border-radius:20px; padding:22px;
+  box-shadow:0 30px 80px rgba(0,0,0,.6); animation:rise .4s cubic-bezier(.3,1.3,.5,1); box-sizing:border-box; max-height:calc(100vh - 32px); overflow-y:auto}
+.sheet h2{margin:0 0 4px; font-size:26px; font-weight:800; letter-spacing:-.02em; text-wrap:balance}
+.sheet .sub{margin:0 0 16px; color:var(--muted); line-height:1.45}
+fieldset{border:0; padding:0; margin:0 0 14px}
+legend{font-size:11.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--accent); font-weight:600; margin-bottom:6px; padding:0}
+.seg{display:flex; flex-wrap:wrap; gap:6px}
+.seg input{position:absolute; opacity:0; pointer-events:none}
+.seg label{flex:1 1 auto; text-align:center; padding:9px 10px; border-radius:10px; border:1px solid var(--line); cursor:pointer; font-weight:600; font-size:14px; background:rgba(255,255,255,.03); line-height:1.25}
+.seg label small{display:block; font-weight:400; color:var(--muted); font-size:11.5px}
+.seg input:checked + label{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
+.seg input:checked + label small{color:var(--accent-ink); opacity:.75}
+.seg input:focus-visible + label{outline:3px solid var(--accent); outline-offset:2px}
+.sheet-actions{display:flex; gap:8px; justify-content:flex-end; margin-top:6px; flex-wrap:wrap}
+.sheet-actions .btn{flex-direction:row; padding:10px 16px; font-size:14.5px}
+.promo-row{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+.promo-row button{aspect-ratio:1; border-radius:14px; border:1px solid var(--line); cursor:pointer; background:linear-gradient(160deg,#ecd6a8,#c9a66b); display:grid; place-items:center; transition:transform .15s}
+.promo-row button:hover{transform:translateY(-4px) rotate(-3deg)}
+.promo-row .g{font-family:var(--f-piece); font-size:clamp(40px, 13vw, 58px); line-height:1}
+.promo-row .w .g{color:#fffaf0; -webkit-text-stroke:1.5px #2f1e10}
+.promo-row .b .g{color:#1a110b}
+.result-crest{font-family:var(--f-piece); font-size:64px; line-height:1; color:var(--accent); text-align:center; margin-bottom:6px; animation:crest 1.2s ease-out}
+.sheet.result{text-align:center}
+.sheet.result .sheet-actions{justify-content:center}
+.loader{position:fixed; inset:0; z-index:80; display:grid; place-items:center; align-content:center; gap:10px; background:var(--bg); transition:opacity .7s}
+.loader.gone{opacity:0; pointer-events:none}
+.loader .spin{font-family:var(--f-piece); font-size:56px; color:var(--accent); animation:nod 1s ease-in-out infinite}
+.loader p{margin:0; color:var(--muted)}
+.sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+
+@keyframes nod{0%,100%{transform:rotate(0)}50%{transform:rotate(-10deg)}}
+@keyframes blink{0%,100%{opacity:.25; transform:translateY(0)}50%{opacity:1; transform:translateY(-3px)}}
+@keyframes dropin{from{transform:translateY(-14px) rotate(-30deg); opacity:0}}
+@keyframes pulse{50%{opacity:.6}}
+@keyframes talk{50%{transform:rotate(-8deg) scale(1.08)}}
+@keyframes fadeup{from{opacity:0; transform:translateY(5px)}}
+@keyframes fade{from{opacity:0}}
+@keyframes rise{from{opacity:0; transform:translateY(24px) scale(.96)}}
+@keyframes crest{0%{transform:scale(0) rotate(-40deg)}60%{transform:scale(1.25) rotate(8deg)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important}}
+</style>
+
+<canvas id="gl" role="img" aria-label="3D chess board on a lamp-lit table. Use the move box in the side panel to play by keyboard."></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<div class="hud">
+  <header class="top" id="topBar">
+    <div class="brand pe"><span class="logo" aria-hidden="true">&#9822;&#xFE0E;</span><h1>Knight<em>cap</em> Chess</h1></div>
+    <div class="tools">
+      <div class="sets pe" role="group" aria-label="Board set">
+        <button class="sw-classic" data-set="classic" aria-pressed="true" title="Walnut and boxwood" aria-label="Walnut and boxwood set"></button>
+        <button class="sw-marble" data-set="marble" aria-pressed="false" title="Marble and onyx" aria-label="Marble and onyx set"></button>
+        <button class="sw-neon" data-set="neon" aria-pressed="false" title="Neon night" aria-label="Neon night set"></button>
+      </div>
+      <button class="chip" id="aliveBtn" aria-pressed="true" title="Give the pieces eyes, moods and breathing">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span>Alive</span>
+      </button>
+      <button class="chip" id="battleBtn" aria-pressed="true" title="Zoom in and slow down on every capture">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg><span>Battle cam</span>
+      </button>
+      <button class="chip" id="camBtn" title="Change camera angle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span id="camLabel">Player view</span>
+      </button>
+      <button class="chip" id="soundBtn" aria-pressed="true" title="Sound on or off">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path class="wv" d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg><span>Sound</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="players" id="players">
+    <div class="player" id="pOpp"></div>
+    <div class="player" id="pYou"></div>
+  </div>
+
+  <aside class="rail" id="rail">
+    <div class="card">
+      <div class="status"><strong id="statusTxt">Your move</strong><span class="mode" id="modeTxt"></span></div>
+      <div class="controls">
+        <button class="btn" id="undoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg>Undo</button>
+        <button class="btn" id="hintBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 00-4 12.7c.6.5 1 1.2 1 2.3h6c0-1.1.4-1.8 1-2.3A7 7 0 0012 2z"/></svg>Hint</button>
+        <button class="btn" id="flipBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Turn</button>
+        <button class="btn" id="movesToggle" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Moves</button>
+        <button class="btn primary" id="newBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New</button>
+      </div>
+    </div>
+    <div class="card coach">
+      <div class="coach-face" id="coachFace" aria-hidden="true">&#9816;&#xFE0E;</div>
+      <div class="coach-txt"><div class="who">Coach Clement</div><p id="quip" aria-live="polite"></p></div>
+    </div>
+    <div class="card movescard">
+      <div class="moves-head"><h2>Scoresheet</h2><span id="plyTxt"></span></div>
+      <div class="moves" id="moves"></div>
+      <form class="typer" id="moveForm" autocomplete="off">
+        <label class="sr" for="moveInput">Type a move</label>
+        <input id="moveInput" placeholder="Type a move: e4, Nf3, O-O" spellcheck="false" autocapitalize="off">
+        <button class="btn" type="button" id="playMoveBtn">Play</button>
+      </form>
+    </div>
+    <p class="tips"><b>Drag</b> a piece onto a glowing marker, or tap it then tap the marker. <b>Drag the table</b> to walk around it, <b>scroll or pinch</b> to zoom, and give the <b>lamp</b> a flick.</p>
+  </aside>
+</div>
+<p class="sr" id="announce" aria-live="polite"></p>
+
+<div class="loader" id="loader"><div class="spin" aria-hidden="true">&#9822;&#xFE0E;</div><p>Setting the table…</p></div>
+<div class="loader" id="nogl" hidden><div class="spin" aria-hidden="true">&#9822;&#xFE0E;</div><p>This browser can't draw 3D graphics, so the board can't be shown here.</p><button class="btn" id="retryLoad" type="button" hidden>Retry loading</button></div>
+
+<div class="veil" id="newVeil" hidden>
+  <form class="sheet" id="newForm">
+    <h2>Set up the table</h2>
+    <p class="sub">Pick an opponent, a side and a clock. The pieces will walk back to their squares.</p>
+    <fieldset><legend>Opponent</legend><div class="seg">
+      <input type="radio" name="mode" id="m-ai" value="ai"><label for="m-ai">Computer<small>Play a bot</small></label>
+      <input type="radio" name="mode" id="m-2p" value="2p"><label for="m-2p">Local friend<small>Share this device</small></label>
+    </div></fieldset>
+    <fieldset id="levelSet"><legend>Strength</legend><div class="seg">
+      <input type="radio" name="level" id="l-0" value="0"><label for="l-0">Pip<small>Easy</small></label>
+      <input type="radio" name="level" id="l-1" value="1"><label for="l-1">Dame Rosalind<small>Medium</small></label>
+      <input type="radio" name="level" id="l-2" value="2"><label for="l-2">Grandmaster Gus<small>Hard</small></label>
+    </div></fieldset>
+    <fieldset id="sideSet"><legend>You play</legend><div class="seg">
+      <input type="radio" name="side" id="s-w" value="w"><label for="s-w">White</label>
+      <input type="radio" name="side" id="s-b" value="b"><label for="s-b">Black</label>
+      <input type="radio" name="side" id="s-r" value="r"><label for="s-r">Coin toss</label>
+    </div></fieldset>
+    <fieldset><legend>Clock</legend><div class="seg">
+      <input type="radio" name="clock" id="c-5" value="5+0"><label for="c-5">5 min each</label>
+      <input type="radio" name="clock" id="c-10" value="10+0"><label for="c-10">10 min each</label>
+    </div></fieldset>
+    <p class="joinmsg" id="startError" role="alert" hidden></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn" id="newCancel">Cancel</button>
+      <button type="button" class="btn primary" id="startBtn">Start game</button>
+    </div>
+  </form>
+</div>
+
+<div class="veil" id="promoVeil" hidden>
+  <div class="sheet">
+    <h2>Promote your pawn</h2>
+    <p class="sub">It made it all the way across. What should it become?</p>
+    <div class="promo-row" id="promoRow"></div>
+  </div>
+</div>
+
+<div class="veil" id="overVeil" hidden>
+  <div class="sheet result">
+    <div class="result-crest" id="overCrest">&#9818;&#xFE0E;</div>
+    <h2 id="overTitle">Checkmate</h2>
+    <p class="sub" id="overSub"></p>
+    <div class="sheet-actions">
+      <button class="btn" id="overLook">See the board</button>
+      <button class="btn" id="overNew">New setup</button>
+      <button class="btn primary" id="overRematch">Rematch</button>
+    </div>
+  </div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script>
+/*ENGINE*/
+/*APP*/
+</script>
