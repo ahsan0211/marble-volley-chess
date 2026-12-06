@@ -108,7 +108,7 @@ function loadPeerLibrary() {
  return peerLibrary;
 }
 function configurePeer(id){const p=new window.peerjs.Peer(id,{debug:0});p.on('error',e=>{netStatus(e.type==='peer-unavailable'?'Room not found. Check the code and ask your friend to keep their room open.':`Connection failed (${e.type}). Retry, or try a different network.`);clearTimeout(roomTimer);$('host').disabled=$('join').disabled=false;});p.on('disconnected',()=>{if(!onlineReady)netStatus('Signalling disconnected. Create or join a room again.');});return p;}
-function attach(c,host){conn=c;const connection=c;
+function attach(c,host){conn=c;localSeat=host?0:2;const connection=c;
  c.on('open',()=>{
   if(conn!==connection)return;
   $('host').disabled=$('join').disabled=false;
